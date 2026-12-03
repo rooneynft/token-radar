@@ -1,13 +1,6 @@
-// Token Radar's dashboard. It reads window.RADAR (written beside dashboard/ by main.ts) and
-// renders the board, the validation, the comparables and the live-token view from it: every
-// number the page shows comes from data.js, so the screenshots and the code agree.
-//
-// The farm economics are derived in the page from each row's own record, with the same rules
-// as main.ts's board.json: the same plan size (0.02% of TVL, capped at $25,000), the same
-// drop share (10%), the same horizon (12 weeks) and the same capital charge (2% a year).
-// The three sliders change the scenario, and the verdicts recompute from them; at the
-// defaults the page's plans are the board's plans. A plan the page shows is the plan the
-// board carries.
+// Token Radar's dashboard: reads window.RADAR (data.js, written by main.ts) and renders the
+// board, validation, comparables and live-token views from it. Farm plans use the board's own
+// rules (0.02% of TVL capped at $25,000, 10% drop share, 12 weeks, 2%/yr capital charge).
 (function () {
   'use strict';
   var DATA = window.RADAR;
@@ -351,7 +344,7 @@
       b.addEventListener('click', function () { state.verdictFilter = o[0]; render(); });
       chips.appendChild(b);
     });
-    shell.appendChild(chips);
+    ctrls.insertBefore(chips, search);
     shell.appendChild(ctrls);
     var scen = el('div', { class: 'scenario' });
     scen.appendChild(el('span', { class: 'scen-label', text: 'Farm scenario:' }));
@@ -371,10 +364,10 @@
     scen.appendChild(el('span', { class: 'scen-note', text: 'Capital is capped at $25,000. The verdicts and the farm plans recompute from the scenario.' }));
     shell.appendChild(scen);
     renderEvidence(shell);
-    shell.appendChild(farmFirstLine());
     var wrap = el('div', { class: 'card' });
     shell.appendChild(wrap);
     shell.appendChild(el('p', { class: 'note', html: '<b>Implied value</b> is the entry’s own claim, never make.fun’s: launch value × token odds. Launch value = 10^(' + DATA.power_law.intercept + ' + ' + DATA.power_law.slope + ' × log10 TVL ' + (DATA.power_law.quad_coef >= 0 ? '+' : '−') + ' ' + Math.abs(DATA.power_law.quad_coef) + ' × (log10 TVL − 7.5)² + category offset). Token odds = the logistic: a share π = ' + DATA.odds_model.pi + ' never launch, and the fitted tokened share F of peers its age and kind; odds = (1 − π − F) / (1 − F). The range under the value is the P25–P75 range, stated 50% and checked below. <b>Watchlist</b> rows carry the teal edge.' }));
+    shell.appendChild(farmFirstLine());
 
     function renderTable() {
       var rows = filteredRows();
@@ -432,8 +425,8 @@
         tr.appendChild(el('td', { class: 'num hide-sm', text: fmtUsd(r.launch_value_usd) }));
         var valCell = el('td', { class: 'num' });
         valCell.appendChild(el('div', { class: 'val', text: fmtUsd(r.implied_value_usd) }));
-        valCell.appendChild(el('div', { class: 'range', text: fmtUsd(r.implied_low_usd) + '–' + fmtUsd(r.implied_high_usd) + ' P25–P75' }));
         valCell.appendChild(el('span', { class: 'pill' + (econ.verdict === 'Skip' ? ' thin' : ''), text: econ.verdict }));
+        valCell.appendChild(el('div', { class: 'range', text: fmtUsd(r.implied_low_usd) + '–' + fmtUsd(r.implied_high_usd) + ' P25–P75' }));
         tr.appendChild(valCell);
         var netCell = el('td', { class: 'num' });
         netCell.appendChild(el('div', { class: 'val', text: fmtSigned(econ.netPerHour, 2) + '/h' }));
