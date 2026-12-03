@@ -1,9 +1,10 @@
 // Takes the three Token Radar screenshots with headless Chromium (Playwright).
 //   node scripts/screenshot.mjs [out-dir]
 // Writes 1-board, 2-detail and 3-filtered into screenshots/ (repo root) by default.
-// Viewport 1440x1200 (detail shot 1440x1440): long side 1440, short side at least 800,
-// inside the gate's limits. The KPI strip is two rows of three plus the integrity strip
-// and the accounting bar, so 900 px tall would cut the board table off at its header.
+// Viewport 1440x1440: long side 1440, short side at least 800,
+// inside the gate's limits. The board now carries the evidence tables
+// (value terms, odds terms, range honesty, scatter) above the rows, so
+// 900 px tall would cut the board table off at its header.
 // JPEG quality 80 keeps each shot near 250-350 KB (cap 512 KiB each; the dossier caps at 1.5 MiB).
 // Requires: playwright-core on NODE_PATH (shots/node_modules) and a Chromium build
 // (Playwright-managed, or CHROME_PATH / a system Chrome). Re-run main.ts after taking the
@@ -31,7 +32,7 @@ try {
   console.log('playwright chromium unavailable, falling back to', chromePath);
   browser = await chromium.launch({ ...launchOpts, executablePath: chromePath });
 }
-const page = await browser.newPage({ viewport: { width: 1440, height: 1200 }, deviceScaleFactor: 1 });
+const page = await browser.newPage({ viewport: { width: 1440, height: 1440 }, deviceScaleFactor: 1 });
 page.on('pageerror', (e) => console.error('page error:', e.message));
 page.on('console', (m) => { if (m.type() === 'error') console.error('console error:', m.text()); });
 
@@ -51,12 +52,15 @@ await page.waitForFunction(() => document.querySelector('dialog.detail[open]') !
 await page.waitForTimeout(400);
 await page.screenshot({ path: join(outDir, '2-detail.jpg'), type: 'jpeg', quality: 80 });
 
-// 3. A filtered view: the Lending category. Same 1440x1200 viewport as shot 1,
+// 3. A filtered view: the Lending category. Same 1440x1440 viewport as shot 1,
 // so the filtered rows show below the KPI strip and the accounting bar.
-await page.setViewportSize({ width: 1440, height: 1200 });
+await page.setViewportSize({ width: 1440, height: 1440 });
 await page.goto(`${page_url}?s=3#category=Lending`, { waitUntil: 'load' });
 await page.waitForFunction(() => document.querySelector('#board .shell') !== null);
 await page.waitForTimeout(400);
+// The evidence section sits above the rows, so scroll the filtered table into view.
+await page.evaluate(() => { const t = document.querySelector('.card table'); if (t) { t.scrollIntoView({ block: 'start' }); window.scrollBy(0, -16); } });
+await page.waitForTimeout(200);
 await page.screenshot({ path: join(outDir, '3-filtered.jpg'), type: 'jpeg', quality: 80 });
 
 await browser.close();

@@ -1,10 +1,11 @@
-// Token Radar: an expected-value token-launch radar, round 4 rebuilt as model v7 (Node 22, standard library only).
+// Token Radar: an expected-value token-launch radar, round 4 rebuilt as model v8 (Node 22, standard library only).
 //
 // The run: read the sealed snapshot from /input/snapshot.json (or --input <file|dir>), score
 // every pre-token protocol that passes the house launch rule with the model in lib/model.ts
-// (launch value off a fitted power law, times token odds off a fitted two-phase no-token
-// clock), validate that model on the snapshot's own tokened protocols (held-out + walk-forward
-// term tests, odds Brier scores, and a checked P25-P75 range), write the ranked board to
+// (launch value off a fitted power law with a size curve, times token odds off a fitted
+// logistic on age, category token share and growth), validate that model on the snapshot's
+// own tokened protocols (held-out + walk-forward term tests, odds Brier scores, and a
+// checked P25-P75 range plus the P10-P90 range), write the ranked board to
 // /output/board.json, copy this repository's dashboard/ and screenshots/ to /output, and
 // last write /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
 //
@@ -102,7 +103,7 @@ function summarize(snapshot: ReturnType<typeof parseSnapshot>, board: ReturnType
   const v = radar.validation;
   return (
     `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.off_list_size} off-list, ${radar.live_size} live set aside)\n` +
-    `token radar: launch held-out Spearman ${v.held_out_kept.spearman} (flat ${v.held_out_kept.flat_spearman}), walk-forward miss x${v.walk_forward_kept.medfac} (flat x${v.walk_forward_kept.flat_medfac}), odds Brier ${v.odds.walk_forward.brier} vs base ${v.odds.walk_forward.base_brier}, range P25-P75 x${v.range_honesty.p25_factor}-x${v.range_honesty.p75_factor}\n` +
+    `token radar: launch held-out Spearman ${v.held_out_kept.spearman} (flat ${v.held_out_kept.flat_spearman}), walk-forward miss x${v.walk_forward_kept.medfac} (flat x${v.walk_forward_kept.flat_medfac}), odds Brier ${v.odds.walk_forward.brier} vs base ${v.odds.walk_forward.base_brier} (clock ${v.odds.clock.walk_forward_brier}), range P25-P75 x${v.range_honesty.p25_factor}-x${v.range_honesty.p75_factor} (${v.range_honesty.loo_inside_p25_75_pct}% LOO / ${v.range_honesty.walk_inside_p25_75_pct}% WF), P10-P90 ${v.range_honesty.loo_inside_p10_90_pct}% LOO / ${v.range_honesty.walk_inside_p10_90_pct}% WF\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (3 files), ${join(out, 'screenshots')} (${shots} images) and ${join(out, 'dossier.json')}\n`
   );
 }
