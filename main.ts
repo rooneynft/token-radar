@@ -1,4 +1,6 @@
-// Token Radar: an expected-value token-launch radar, round 4 rebuilt as model v8 (Node 22, standard library only).
+// Token Radar: an expected-value token-launch radar, round 4 (Node 22, standard library only).
+// v9 is a cover rebalance on the v8 model (radar-8-logit-odds-quad-value): the model is
+// unchanged — every model change the blind tests were offered failed both of them.
 //
 // The run: read the sealed snapshot from /input/snapshot.json (or --input <file|dir>), score
 // every pre-token protocol that passes the house launch rule with the model in lib/model.ts

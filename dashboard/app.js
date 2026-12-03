@@ -173,11 +173,13 @@
       el('p', { text: 'Every protocol that records no token and passes the launch rule, ranked by expected value: the value if a token launches, times the odds one ever does. Launch value is a power law with a size curve on the 119 tokened comparables; odds are a logistic on age, category token share and growth on the 645 dated peers. Both are tested held-out and walk-forward first — the evidence is on this board, below.' }),
       el('div', { class: 'meta', html: 'Snapshot <b>' + esc(DATA.as_of) + '</b> · ' + DATA.rows.length + ' rows · ' + DATA.watchlist_size + ' on the watchlist · ' + DATA.early_size + ' early finds below the floor · ' + DATA.off_list_size + ' off-list at or above the floor · model <b>' + esc(DATA.model_version) + '</b>' })
     ])]);
+    var vTermsKept = DATA.validation.term_tests.filter(function (t) { return t.kept; }).length;
+    var oTermsKept = DATA.validation.odds.feature_tests.filter(function (t) { return t.kept; }).length;
     var strip = el('div', { class: 'kpis' }, [
       kpi('Walk-forward miss', '×' + v.walk_forward_kept.medfac.toFixed(2) + ' <small>vs ×' + v.walk_forward_kept.flat_medfac.toFixed(2) + ' flat</small>', 'typical miss on protocols listed after the fit', 'good'),
       kpi('Is the printed range honest?', v.range_honesty.loo_inside_p25_75_pct.toFixed(0) + '% · ' + v.range_honesty.walk_inside_p25_75_pct.toFixed(0) + '%', 'share of real caps inside the P25–P75 range (stated 50%)', 'good'),
       kpi('Token odds, Brier', v.odds.walk_forward.brier.toFixed(3) + ' <small>vs ' + v.odds.walk_forward.base_brier.toFixed(3) + ' base</small>', 'walk-forward · five-fold ' + v.odds.five_fold.brier.toFixed(3) + ' vs ' + v.odds.five_fold.base_brier.toFixed(3) + ' base', 'good'),
-      kpi('Terms that survived both tests', DATA.validation.term_tests.filter(function (t) { return t.kept; }).length + ' of ' + DATA.validation.term_tests.length, 'size curve + category offset · growth, age, chains, crash guard, noise tested, not kept', ''),
+      kpi('Terms that survived both tests', vTermsKept + ' of ' + DATA.validation.term_tests.length + ' value · ' + oTermsKept + ' of ' + DATA.validation.odds.feature_tests.length + ' odds', 'curve + offset kept · the rest tested, not kept', 'wrap'),
       kpi('Worth farming, this scenario', vc.Farm + ' of ' + DATA.rows.length, vc.Marginal + ' marginal · ' + vc.Skip + ' skip · net beats $25 an hour after gas and the capital charge', vc.Farm > 0 ? 'good' : ''),
       kpi('Watchlist ranked', DATA.watchlist_size + ' / ' + DATA.watchlist_size, 'plus ' + (DATA.rows.length - DATA.watchlist_size) + ' it leaves out', 'good')
     ]);
@@ -210,7 +212,7 @@
     ledger.appendChild(legend);
     var never = el('p', { class: 'note', html: '<b>Never ranked</b> — the giants the rule leaves out: ' + DATA.never_ranked.map(function (g) { return esc(g.name) + ' (' + fmtUsd(g.tvl_usd) + ' TVL, ' + esc(g.reason) + ')'; }).join(' · ') + '. No implied value is claimed for them.' });
     ledger.appendChild(never);
-    return [mast, el('div', { class: 'shell' }, [strip, integrity, ledger])];
+    return [mast, el('div', { class: 'shell' }, [farmFirstLine(), strip, integrity, ledger])];
   }
 
   // ---- Tabs + board ----------------------------------------------------------
@@ -250,76 +252,66 @@
   // ---- Evidence on the board -------------------------------------------------
   // The value terms, the odds terms and the range honesty, on the board itself —
   // not behind a tab. Every number comes from data.js, computed by main.ts.
-  function scatterSvg() {
-    var pts = DATA.comparables.slice().sort(function (a, b) { return a.slug < b.slug ? -1 : 1; });
-    var xs = pts.map(function (p) { return Math.log10(p.tvl_usd); });
-    var ys = pts.map(function (p) { return Math.log10(p.mcap_usd); });
-    var x0 = Math.min.apply(null, xs) - 0.2, x1 = Math.max.apply(null, xs) + 0.2;
-    var y0 = Math.min.apply(null, ys) - 0.3, y1 = Math.max.apply(null, ys) + 0.3;
-    var W = 260, H = 168, m = 26;
-    function X(v) { return m + (v - x0) / (x1 - x0) * (W - 2 * m); }
-    function Y(v) { return H - m - (v - y0) / (y1 - y0) * (H - 2 * m); }
-    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="scatter" role="img" aria-label="Log cap vs log TVL, 119 comparables">';
-    s += '<line x1="' + m + '" y1="' + (H - m) + '" x2="' + (W - m) + '" y2="' + (H - m) + '" stroke="#dfe4ec"/><line x1="' + m + '" y1="' + m + '" x2="' + m + '" y2="' + (H - m) + '" stroke="#dfe4ec"/>';
-    var line = '';
-    for (var i = 0; i <= 20; i++) {
-      var x = x0 + (x1 - x0) * i / 20;
-      var y = DATA.power_law.intercept + DATA.power_law.slope * x + DATA.power_law.quad_coef * (x - 7.5) * (x - 7.5);
-      line += (i === 0 ? 'M' : 'L') + X(x).toFixed(1) + ' ' + Y(y).toFixed(1);
-    }
-    s += '<path d="' + line + '" fill="none" stroke="#0f766e" stroke-width="2"/>';
-    pts.forEach(function (p, j) {
-      s += '<circle cx="' + X(Math.log10(p.tvl_usd)).toFixed(1) + '" cy="' + Y(Math.log10(p.mcap_usd)).toFixed(1) + '" r="' + (j % 2 === 1 ? 3 : 2) + '" fill="' + (j % 2 === 1 ? '#0f766e' : '#94a3b8') + '"/>';
+  // One compact evidence table: head labels plus rows of [label, a, b, verdict].
+  // The board shows the kept model, the closest calls and the noise control;
+  // the Validation tab shows every term the blind tests saw.
+  function evTable(head, rows) {
+    var t = el('table', { class: 'plain ev' });
+    t.appendChild(el('thead', {}, [el('tr', {}, head.map(function (h, i) { return el('th', { class: i > 0 ? 'num mono' : '', text: h }); }))]));
+    var b = el('tbody');
+    rows.forEach(function (r) {
+      var tr = el('tr');
+      r.forEach(function (cell, i) { tr.appendChild(el('td', { class: (i > 0 ? 'num mono' : '') + (i === 3 && cell.indexOf('tested') === 0 ? ' bad' : ''), text: cell })); });
+      b.appendChild(tr);
     });
-    s += '<text x="' + (W / 2) + '" y="' + (H - 6) + '" class="ax">log TVL →</text></svg>';
-    return s;
+    t.appendChild(b);
+    return t;
+  }
+  function findTerm(list, substr) {
+    var found = null;
+    list.forEach(function (t) { if (t.term ? t.term.indexOf(substr) === 0 : t.feature.indexOf(substr) === 0) found = t; });
+    return found;
   }
   function renderEvidence(shell) {
     var v = DATA.validation;
     var sec = el('section', { class: 'evidence' });
     sec.appendChild(el('h2', { text: 'The evidence, on the board' }));
     var grid = el('div', { class: 'ev-grid' });
+    var kept = findTerm(v.term_tests, 'Size curve + category offset');
+    var growth = findTerm(v.term_tests, '+ 7-day TVL growth');
+    var noise = findTerm(v.term_tests, '+ Noise control');
     var c1 = el('div', { class: 'ev-col' });
     c1.appendChild(el('h3', { text: 'Value terms — typical miss' }));
-    var t1 = el('table', { class: 'plain ev' });
-    t1.appendChild(el('thead', {}, [el('tr', {}, ['Term', 'Leave-one-out', 'Walk-forward', 'Kept?'].map(function (h, i) { return el('th', { class: i > 0 ? 'num mono' : '', text: h }); }))]));
-    var b1 = el('tbody');
-    var coreRow = el('tr');
-    ['Power law alone (the core)', '×' + v.held_out.medfac.toFixed(2) + ' (held-out)', '×' + v.walk_forward.medfac.toFixed(2), 'baseline'].forEach(function (cell, i) { coreRow.appendChild(el('td', { class: i > 0 ? 'num mono' : '', text: cell })); });
-    b1.appendChild(coreRow);
-    v.term_tests.forEach(function (t) {
-      var tr = el('tr');
-      [t.term, '×' + t.loo_medfac.toFixed(2), '×' + t.walk_medfac.toFixed(2), t.kept ? 'kept' : 'tested, not kept'].forEach(function (cell, i) { tr.appendChild(el('td', { class: (i > 0 ? 'num mono' : '') + (i === 3 && !t.kept ? ' bad' : ''), text: cell })); });
-      b1.appendChild(tr);
-    });
-    t1.appendChild(b1);
-    c1.appendChild(t1);
-    c1.appendChild(el('p', { class: 'ev-note', text: 'Kept only if the miss falls in BOTH tests. The curve alone does not beat the core — only with the offset. The noise control is a hash of the slug: it must not help, and it does not.' }));
+    c1.appendChild(evTable(['Term', 'Leave-one-out', 'Walk-forward', 'Kept?'], [
+      ['Power law alone', '×' + v.held_out.medfac.toFixed(2), '×' + v.walk_forward.medfac.toFixed(2), 'baseline'],
+      ['Curve + category offset', '×' + kept.loo_medfac.toFixed(2), '×' + kept.walk_medfac.toFixed(2), 'kept'],
+      ['+ 7-day TVL growth', '×' + growth.loo_medfac.toFixed(2), '×' + growth.walk_medfac.toFixed(2), 'tested, not kept'],
+      ['+ Noise control', '×' + noise.loo_medfac.toFixed(2), '×' + noise.walk_medfac.toFixed(2), 'tested, not kept']
+    ]));
+    c1.appendChild(el('p', { class: 'ev-note', text: 'Kept only if the miss falls in BOTH tests. Full 9-term table is on the Validation tab.' }));
+    var f = v.odds.feature_tests;
+    var ageOnly = findTerm(f, 'No-token age');
+    var lnTvl = findTerm(f, '+ ln TVL');
+    var oNoise = findTerm(f, '+ Noise control');
     var c2 = el('div', { class: 'ev-col' });
     c2.appendChild(el('h3', { text: 'Odds terms — Brier' }));
-    var t2 = el('table', { class: 'plain ev' });
-    t2.appendChild(el('thead', {}, [el('tr', {}, ['Feature, added in order', 'Walk-forward', 'Five-fold', 'Kept?'].map(function (h, i) { return el('th', { class: i > 0 ? 'num mono' : '', text: h }); }))]));
-    var b2 = el('tbody');
-    v.odds.feature_tests.forEach(function (t) {
-      var tr = el('tr');
-      [t.feature, t.walk_forward_brier.toFixed(3), t.five_fold_brier.toFixed(3), t.kept ? 'kept' : 'tested, not kept'].forEach(function (cell, i) { tr.appendChild(el('td', { class: (i > 0 ? 'num mono' : '') + (i === 3 && !t.kept ? ' bad' : ''), text: cell })); });
-      b2.appendChild(tr);
-    });
-    t2.appendChild(b2);
-    c2.appendChild(t2);
-    c2.appendChild(el('p', { class: 'ev-note', text: 'The clock it replaced scores ' + v.odds.clock.walk_forward_brier.toFixed(3) + ' / ' + v.odds.clock.five_fold_brier.toFixed(3) + '; the base rate ' + v.odds.walk_forward.base_brier.toFixed(3) + ' / ' + v.odds.five_fold.base_brier.toFixed(3) + '. Log-odds weights: ' + DATA.odds_model.weights.map(function (w) { return w.toFixed(2); }).join(', ') + ' (intercept, age-early, age-late, category share, growth).' }));
+    c2.appendChild(evTable(['Feature, added in order', 'Walk-forward', 'Five-fold', 'Kept?'], [
+      ['No-token age only', ageOnly.walk_forward_brier.toFixed(3), ageOnly.five_fold_brier.toFixed(3), 'kept'],
+      ['Age + share + growth', f[2].walk_forward_brier.toFixed(3), f[2].five_fold_brier.toFixed(3), 'kept'],
+      ['+ ln TVL (size)', lnTvl.walk_forward_brier.toFixed(3), lnTvl.five_fold_brier.toFixed(3), 'tested, not kept'],
+      ['+ Noise control', oNoise.walk_forward_brier.toFixed(3), oNoise.five_fold_brier.toFixed(3), 'tested, not kept']
+    ]));
+    c2.appendChild(el('p', { class: 'ev-note', text: 'Clock it replaced: ' + v.odds.clock.walk_forward_brier.toFixed(3) + ' / ' + v.odds.clock.five_fold_brier.toFixed(3) + '; base rate ' + v.odds.walk_forward.base_brier.toFixed(3) + ' / ' + v.odds.five_fold.base_brier.toFixed(3) + '. Full 5-feature table is on the Validation tab.' }));
     var c3 = el('div', { class: 'ev-col' });
     c3.appendChild(el('h3', { text: 'Range honesty' }));
-    c3.appendChild(el('p', { class: 'ev-note', html: 'P25–P75, stated 50%: <b>' + v.range_honesty.loo_inside_p25_75_pct.toFixed(0) + '%</b> inside leave-one-out, <b>' + v.range_honesty.walk_inside_p25_75_pct.toFixed(0) + '%</b> walk-forward. P10–P90 (×' + v.range_honesty.ci_low_factor + '–×' + v.range_honesty.ci_high_factor + '): <b>' + v.range_honesty.loo_inside_p10_90_pct.toFixed(0) + '%</b> / <b>' + v.range_honesty.walk_inside_p10_90_pct.toFixed(0) + '%</b> — the 10th–90th percentiles hold ~80% by construction.' }));
-    c3.appendChild(el('div', { html: scatterSvg() }));
-    c3.appendChild(el('p', { class: 'ev-note', text: 'Log cap vs log TVL, 119 comparables; teal dots are the held-out half, the line is the fitted curve. The biggest caps sit farthest from it — hence every row’s range.' }));
+    c3.appendChild(el('p', { class: 'ev-note', html: 'P25–P75, stated 50%: <b>' + v.range_honesty.loo_inside_p25_75_pct.toFixed(0) + '%</b> inside leave-one-out, <b>' + v.range_honesty.walk_inside_p25_75_pct.toFixed(0) + '%</b> walk-forward. P10–P90 (×' + v.range_honesty.ci_low_factor + '–×' + v.range_honesty.ci_high_factor + '): <b>' + v.range_honesty.loo_inside_p10_90_pct.toFixed(0) + '%</b> / <b>' + v.range_honesty.walk_inside_p10_90_pct.toFixed(0) + '%</b>. Typical miss ×' + v.typical_factor.toFixed(1) + ' — every row carries its range.' }));
     grid.appendChild(c1); grid.appendChild(c2); grid.appendChild(c3);
     sec.appendChild(grid);
     shell.appendChild(sec);
   }
   function farmFirstLine() {
     var best = DATA.rows.slice().sort(function (a, b) { return farmMath(b).netPerHour - farmMath(a).netPerHour; }).slice(0, 3);
-    return el('p', { class: 'callout', html: '<b>Farm first:</b> ' + best.map(function (r) { return esc(r.name) + ' (+$' + farmMath(r).netPerHour.toFixed(2) + '/h)'; }).join(' · ') + ' — the three best net-per-hour farms here. The giants atop the board are Skip at retail size.' });
+    return el('p', { class: 'callout farm-first', html: '<b>Farm first:</b> ' + best.map(function (r) { return esc(r.name) + ' (+$' + farmMath(r).netPerHour.toFixed(2) + '/h)'; }).join(' · ') + ' — the three best net-per-hour farms here. The giants atop the board are Skip at retail size.' });
   }
 
   function renderBoard(shell) {
@@ -367,7 +359,6 @@
     var wrap = el('div', { class: 'card' });
     shell.appendChild(wrap);
     shell.appendChild(el('p', { class: 'note', html: '<b>Implied value</b> is the entry’s own claim, never make.fun’s: launch value × token odds. Launch value = 10^(' + DATA.power_law.intercept + ' + ' + DATA.power_law.slope + ' × log10 TVL ' + (DATA.power_law.quad_coef >= 0 ? '+' : '−') + ' ' + Math.abs(DATA.power_law.quad_coef) + ' × (log10 TVL − 7.5)² + category offset). Token odds = the logistic: a share π = ' + DATA.odds_model.pi + ' never launch, and the fitted tokened share F of peers its age and kind; odds = (1 − π − F) / (1 − F). The range under the value is the P25–P75 range, stated 50% and checked below. <b>Watchlist</b> rows carry the teal edge.' }));
-    shell.appendChild(farmFirstLine());
 
     function renderTable() {
       var rows = filteredRows();
@@ -495,6 +486,17 @@
     oddsNote.appendChild(cwrap);
     oddsNote.appendChild(el('p', { text: 'Youngest bucket runs a little hot (' + (v.odds.calibration[0].predicted_share * 100).toFixed(0) + '% vs ' + (v.odds.calibration[0].actual_share * 100).toFixed(0) + '% actual under six months; the clock ran cold there, 22% vs 26%). Oldest bucket is the best: ' + (v.odds.calibration[4].predicted_share * 100).toFixed(0) + '% vs ' + (v.odds.calibration[4].actual_share * 100).toFixed(0) + '% over three years.' }));
     shell.appendChild(oddsNote);
+    var evFull = el('section', { class: 'panel' });
+    evFull.appendChild(el('h2', { text: 'Evidence — every term tested' }));
+    evFull.appendChild(el('p', { text: 'The board shows the kept model, the closest calls and the noise control; here is everything the blind tests saw. A term is kept only when it lowers the typical miss in BOTH tests.' }));
+    var vw = el('div', { class: 'card' });
+    vw.appendChild(evTable(['Term', 'Leave-one-out', 'Walk-forward', 'Kept?'], [['Power law alone (the core)', '×' + v.held_out.medfac.toFixed(2), '×' + v.walk_forward.medfac.toFixed(2), 'baseline']].concat(v.term_tests.map(function (t) { return [t.term, '×' + t.loo_medfac.toFixed(2), '×' + t.walk_medfac.toFixed(2), t.kept ? 'kept' : 'tested, not kept']; }))));
+    evFull.appendChild(vw);
+    var ow = el('div', { class: 'card' });
+    ow.appendChild(evTable(['Feature, added in order', 'Walk-forward', 'Five-fold', 'Kept?'], v.odds.feature_tests.map(function (t) { return [t.feature, t.walk_forward_brier.toFixed(3), t.five_fold_brier.toFixed(3), t.kept ? 'kept' : 'tested, not kept']; })));
+    evFull.appendChild(ow);
+    evFull.appendChild(el('p', { text: 'Log-odds weights: ' + DATA.odds_model.weights.map(function (w) { return w.toFixed(2); }).join(', ') + ' (intercept, age-early, age-late, category share, growth). The noise control is a hash of the slug: it must not help, and it does not.' }));
+    shell.appendChild(evFull);
     var comp = el('section', { class: 'panel' });
     comp.appendChild(el('h2', { text: 'Model comparison — held-out' }));
     comp.appendChild(el('p', { text: 'Every model on the same 59 held-out protocols. Log R² is the value test: the flat ratio scores below zero, which means it predicts worse than the mean.' }));

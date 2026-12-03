@@ -5,7 +5,7 @@
 // inside the gate's limits. The board now carries the evidence tables
 // (value terms, odds terms, range honesty, scatter) above the rows, so
 // 900 px tall would cut the board table off at its header.
-// JPEG quality 80 keeps each shot near 250-350 KB (cap 512 KiB each; the dossier caps at 1.5 MiB).
+// JPEG quality 86 keeps each shot near 300-350 KB (cap 512 KiB each; the dossier caps at 1.5 MiB).
 // Requires: playwright-core on NODE_PATH (shots/node_modules) and a Chromium build
 // (Playwright-managed, or CHROME_PATH / a system Chrome). Re-run main.ts after taking the
 // shots so out/ and dossier.json pick them up.
@@ -40,7 +40,7 @@ page.on('console', (m) => { if (m.type() === 'error') console.error('console err
 await page.goto(page_url, { waitUntil: 'load' });
 await page.waitForFunction(() => document.querySelector('#board .shell') !== null);
 await page.waitForTimeout(400);
-await page.screenshot({ path: join(outDir, '1-board.jpg'), type: 'jpeg', quality: 80 });
+await page.screenshot({ path: join(outDir, '1-board.jpg'), type: 'jpeg', quality: 86 });
 
 // 2. A protocol's detail view: rank #1, Sentora Curator.
 // A query string forces a full reload: a hash-only navigation would not re-run the page.
@@ -50,7 +50,7 @@ await page.setViewportSize({ width: 1440, height: 1440 });
 await page.goto(`${page_url}?s=2#p=sentora-curator`, { waitUntil: 'load' });
 await page.waitForFunction(() => document.querySelector('dialog.detail[open]') !== null);
 await page.waitForTimeout(400);
-await page.screenshot({ path: join(outDir, '2-detail.jpg'), type: 'jpeg', quality: 80 });
+await page.screenshot({ path: join(outDir, '2-detail.jpg'), type: 'jpeg', quality: 86 });
 
 // 3. A filtered view: the Lending category. Same 1440x1440 viewport as shot 1,
 // so the filtered rows show below the KPI strip and the accounting bar.
@@ -61,6 +61,6 @@ await page.waitForTimeout(400);
 // The evidence section sits above the rows, so scroll the filtered table into view.
 await page.evaluate(() => { const t = document.querySelector('.card table'); if (t) { t.scrollIntoView({ block: 'start' }); window.scrollBy(0, -16); } });
 await page.waitForTimeout(200);
-await page.screenshot({ path: join(outDir, '3-filtered.jpg'), type: 'jpeg', quality: 80 });
+await page.screenshot({ path: join(outDir, '3-filtered.jpg'), type: 'jpeg', quality: 86 });
 
 await browser.close();
